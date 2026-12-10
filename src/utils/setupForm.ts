@@ -423,6 +423,8 @@ export class SetupForm<T extends z.ZodObject<any>> {
 
     private async handleSubmit(interaction: ButtonInteraction): Promise<void> {
         // Final validation with complete schema
+        let submissionUpdated = false;
+
         try {
             const validated = this.schema.zodSchema.parse(this.state.collectedData);
 
@@ -436,6 +438,7 @@ export class SetupForm<T extends z.ZodObject<any>> {
                 components: [savingContainer],
                 flags: MessageFlags.IsComponentsV2,
             });
+            submissionUpdated = true;
 
             await this.schema.onComplete(validated);
 
@@ -451,16 +454,43 @@ export class SetupForm<T extends z.ZodObject<any>> {
             });
         } catch (error) {
             if (error instanceof z.ZodError) {
-                await interaction.reply({
-                    content: `Validation failed:\n${error.errors.map((e) => `- ${e.path.join(".")}: ${e.message}`).join("\n")}`,
-                    flags: MessageFlags.Ephemeral,
-                });
+                const message = `Validation failed:\n${error.errors.map((e) => `- ${e.path.join(".")}: ${e.message}`).join("\n")}`;
+
+                if (submissionUpdated) {
+                    const errorContainer = new ContainerBuilder()
+                        .setAccentColor(0x393a41)
+                        .addTextDisplayComponents((text) => text.setContent(message));
+
+                    await this.interaction.editReply({
+                        components: [errorContainer],
+                        flags: MessageFlags.IsComponentsV2,
+                    });
+                } else {
+                    await interaction.reply({
+                        content: message,
+                        flags: MessageFlags.Ephemeral,
+                    });
+                }
             } else {
                 logger.error("Setup completion error: {error}", { error: nodeError(error) });
-                await interaction.reply({
-                    content: `Failed to complete setup: ${error instanceof Error ? error.message : "Unknown error"}`,
-                    flags: MessageFlags.Ephemeral,
-                });
+
+                const message = `Failed to complete setup: ${error instanceof Error ? error.message : "Unknown error"}`;
+
+                if (submissionUpdated) {
+                    const errorContainer = new ContainerBuilder()
+                        .setAccentColor(0x393a41)
+                        .addTextDisplayComponents((text) => text.setContent(message));
+
+                    await this.interaction.editReply({
+                        components: [errorContainer],
+                        flags: MessageFlags.IsComponentsV2,
+                    });
+                } else {
+                    await interaction.reply({
+                        content: message,
+                        flags: MessageFlags.Ephemeral,
+                    });
+                }
             }
         }
     }

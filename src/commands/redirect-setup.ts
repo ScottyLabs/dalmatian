@@ -14,12 +14,13 @@ const redirectSetupSchema = z.object({
     emojiIds: z
         .array(z.string().min(1, "Emoji ID cannot be empty"))
         .min(1, "At least one emoji trigger is required"),
-    immuneRoleIds: z.array(z.string().min(1, "Role ID cannot be empty")),
+    immuneRoleIds: z.array(z.string().min(1, "Role ID cannot be empty")).default([]),
     cooldownSeconds: z
         .number()
         .int("Cooldown must be an integer")
         .positive("Cooldown must be positive")
         .default(30),
+    loggingChannelId: z.string().optional(),
 });
 
 type RedirectSetupData = z.infer<typeof redirectSetupSchema>;
@@ -74,6 +75,14 @@ const command: SlashCommand = {
                         .positive("Cooldown must be positive"),
                     description: "How long (in seconds) before the same user can be pinged again",
                 },
+                {
+                    key: "loggingChannelId",
+                    label: "Logging Channel",
+                    type: "channel",
+                    required: false,
+                    zodSchema: z.string(),
+                    description: "Select the channel where redirect logging messages will be sent",
+                },
             ],
             onComplete: async (data: RedirectSetupData) => {
                 if (!interaction.guildId) {
@@ -87,6 +96,7 @@ const command: SlashCommand = {
                         guildId: interaction.guildId,
                         redirectChannelId: data.redirectChannelId,
                         cooldownSeconds: data.cooldownSeconds,
+                        loggingChannelId: data.loggingChannelId,
                     })
                     .returning();
 

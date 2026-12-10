@@ -71,7 +71,8 @@ const command: SlashCommand = {
                     `**Redirect Channel:** <#${instance.redirectChannelId}>\n` +
                     `**Immune Roles:** ${rolesList}\n` +
                     `**Emoji Triggers:** ${emojiList}\n` +
-                    `**Cooldown:** ${instance.cooldownSeconds}s`,
+                    `**Cooldown:** ${instance.cooldownSeconds}s\n` +
+                    `**Logging Channel:** <#${instance.loggingChannelId ?? "None"}>`,
                 inline: false,
             });
         }

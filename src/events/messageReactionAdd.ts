@@ -1,4 +1,4 @@
-import { Events } from "discord.js";
+import { Events, MessageFlags } from "discord.js";
 import type { Event } from "../types.d.ts";
 import { checkReactionRedirect, recordUserPing } from "../utils/reactionRedirect.ts";
 import { logger, nodeError } from "../utils/log.ts";
@@ -51,6 +51,23 @@ const event: Event<Events.MessageReactionAdd> = {
 
             // Record the ping for cooldown tracking
             await recordUserPing(message.author.id, result.redirectionInstance.id);
+
+            // Check if logging channel exists
+            const loggingID = result.redirectionInstance.loggingChannelId;
+            if (loggingID) {
+                const loggingChannel = await message.guild.channels.fetch(loggingID);
+                if (!loggingChannel?.isSendable()) {
+                    logger.error("Cannot send logging message: logging channel not sendable");
+                    return;
+                }
+                const loggingMessage = `<@${message.author.id}> redirected from <#${message.channel.id}> to <#${redirectChannel.id}> by <@${user.id}> message: ${message.url}`;
+
+                // Send the message with supressed notifications
+                await loggingChannel.send({
+                    content: loggingMessage,
+                    flags: MessageFlags.SuppressNotifications,
+                });
+            }
 
             logger.info(`Redirected ${user.tag} reaction to ${message.author.tag}'s message`);
         } catch (error) {

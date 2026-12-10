@@ -11,6 +11,7 @@ export const redirectionInstances = pgTable("redirection_instances", {
         mode: "string",
     }).notNull(),
     cooldownSeconds: integer("cooldown_seconds").notNull().default(30),
+    loggingChannelId: bigint("logging_channel_id", { mode: "string" }),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
