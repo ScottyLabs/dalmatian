@@ -1,5 +1,5 @@
 import { Events } from "discord.js";
-import { handlePollReaction } from "../commands/Polls.ts";
+import { handlePollReaction } from "../commands/polls.ts";
 import type { Event } from "../types.d.ts";
 import { logger, nodeError } from "../utils/log.ts";
 

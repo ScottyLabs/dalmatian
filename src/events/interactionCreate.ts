@@ -8,7 +8,7 @@ import {
     MessageFlags,
     type UserContextMenuCommandInteraction,
 } from "discord.js";
-import { handlePollVote } from "../commands/Polls.ts";
+import { handlePollVote } from "../commands/polls.ts";
 import type { Event, MessageContextCommand, UserContextCommand } from "../types.d.ts";
 import { logger, nodeError } from "../utils/log.ts";
 
@@ -35,7 +35,9 @@ const event: Event<Events.InteractionCreate> = {
                         `Executed command "${interaction.commandName}" for user ${interaction.user.tag}`,
                     );
                 } catch (error) {
-                    logger.error("Error executing command: {error}", { error: nodeError(error) });
+                    logger.error("Error executing command: {error}", {
+                        error: nodeError(error),
+                    });
                     try {
                         if (interaction.deferred || interaction.replied) {
                             await interaction.editReply({
@@ -65,7 +67,9 @@ const event: Event<Events.InteractionCreate> = {
                 try {
                     await command.autocomplete(client, interaction as AutocompleteInteraction);
                 } catch (error) {
-                    logger.error("Error in autocomplete: {error}", { error: nodeError(error) });
+                    logger.error("Error in autocomplete: {error}", {
+                        error: nodeError(error),
+                    });
                 }
             }
         } else if (
@@ -75,7 +79,9 @@ const event: Event<Events.InteractionCreate> = {
             try {
                 await handlePollVote(interaction);
             } catch (error) {
-                logger.error("Error handling poll vote: {error}", { error: nodeError(error) });
+                logger.error("Error handling poll vote: {error}", {
+                    error: nodeError(error),
+                });
             }
         } else if (
             interaction.isUserContextMenuCommand() ||
