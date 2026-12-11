@@ -1,4 +1,13 @@
-import { bigint, integer, pgTable, serial, timestamp } from "drizzle-orm/pg-core";
+import {
+    bigint,
+    boolean,
+    integer,
+    pgTable,
+    primaryKey,
+    serial,
+    text,
+    timestamp,
+} from "drizzle-orm/pg-core";
 
 /**
  * Reactions in any channel (except the redirect channel) trigger a redirect message
@@ -60,3 +69,34 @@ export const pollSettings = pgTable("poll_settings", {
     channelId: bigint("channel_id", { mode: "string" }).notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
+
+/**
+ * Polls posted as a message with a dropdown
+ */
+export const polls = pgTable("polls", {
+    id: serial("id").primaryKey(),
+    guildId: bigint("guild_id", { mode: "string" }).notNull(),
+    channelId: bigint("channel_id", { mode: "string" }).notNull(),
+    messageId: bigint("message_id", { mode: "string" }),
+    question: text("question").notNull(),
+    answers: text("answers").array().notNull(),
+    allowMultiselect: boolean("allow_multiselect").notNull().default(false),
+    createdBy: bigint("created_by", { mode: "string" }).notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const pollVotes = pgTable(
+    "poll_votes",
+    {
+        pollId: integer("poll_id")
+            .notNull()
+            .references(() => polls.id, { onDelete: "cascade" }),
+        userId: bigint("user_id", { mode: "string" }).notNull(),
+        answerIndex: integer("answer_index").notNull(),
+    },
+    (table) => [
+        primaryKey({
+            columns: [table.pollId, table.userId, table.answerIndex],
+        }),
+    ],
+);

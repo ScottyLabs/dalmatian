@@ -8,6 +8,7 @@ import {
     MessageFlags,
     type UserContextMenuCommandInteraction,
 } from "discord.js";
+import { handlePollVote } from "../commands/Polls.ts";
 import type { Event, MessageContextCommand, UserContextCommand } from "../types.d.ts";
 import { logger, nodeError } from "../utils/log.ts";
 
@@ -66,6 +67,15 @@ const event: Event<Events.InteractionCreate> = {
                 } catch (error) {
                     logger.error("Error in autocomplete: {error}", { error: nodeError(error) });
                 }
+            }
+        } else if (
+            interaction.isStringSelectMenu() &&
+            interaction.customId.startsWith("pollvote;")
+        ) {
+            try {
+                await handlePollVote(interaction);
+            } catch (error) {
+                logger.error("Error handling poll vote: {error}", { error: nodeError(error) });
             }
         } else if (
             interaction.isUserContextMenuCommand() ||

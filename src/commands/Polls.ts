@@ -11,16 +11,18 @@ import {
     ModalBuilder,
     type ModalSubmitInteraction,
     PermissionFlagsBits,
+    type SendableChannels,
     SeparatorBuilder,
     SlashCommandBuilder,
     StringSelectMenuBuilder,
+    type StringSelectMenuInteraction,
     TextInputBuilder,
     TextInputStyle,
 } from "discord.js";
-import { DEFAULT_EMBED_COLOR, SCOTTYLABS_URL } from "../constants.ts";
+import { DEFAULT_EMBED_COLOR } from "../constants.ts";
 import type { SlashCommand } from "../types.d.ts";
-import { db, pollSettings } from "../db/index.ts";
-import { eq } from "drizzle-orm";
+import { db, pollSettings, polls, pollVotes } from "../db/index.ts";
+import { and, count, eq } from "drizzle-orm";
 
 const command: SlashCommand = {
     data: new SlashCommandBuilder()
@@ -82,8 +84,6 @@ setPollChannel should be set to admin only
 const MAX_QUESTION_LENGTH = 300;
 const MAX_ANSWER_LENGTH = 55;
 const MAX_ANSWERS = 10;
-
-const POLL_DURATION_HOURS = 768;
 
 const EDITOR_TIMEOUT_MS = 600_000; // 10 minutes
 const MODAL_TIMEOUT_MS = 300_000; // 5 minutes
@@ -178,7 +178,12 @@ class pollEditor {
             const removeSelect = new StringSelectMenuBuilder()
                 .setCustomId(this.id("remove"))
                 .setPlaceholder("Remove an answer")
-                .addOptions(answers.map((answer, i) => ({ label: answer, value: i.toString() })));
+                .addOptions(
+                    answers.map((answer, i) => ({
+                        label: answer,
+                        value: i.toString(),
+                    })),
+                );
             container.addActionRowComponents(
                 new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(removeSelect),
             );
@@ -190,7 +195,7 @@ class pollEditor {
             section
                 .addTextDisplayComponents((text) =>
                     text.setContent(
-                        `**Multiple answers**\n${allowMultiselect ? "People can pick more than one answer" : "People pick one answer"}`,
+                        `**Multiple answers**\n${allowMultiselect ? "People can select more than one answer" : "People select one answer"}`,
                     ),
                 )
                 .setButtonAccessory(
@@ -285,13 +290,17 @@ class pollEditor {
                     } catch (error) {
                         // Keep the editor open so the user can fix the problem and try again
                         this.errorText = error instanceof Error ? error.message : String(error);
-                        await this.interaction.editReply({ components: [this.buildContainer()] });
+                        await this.interaction.editReply({
+                            components: [this.buildContainer()],
+                        });
                     }
                     break;
 
                 case "cancel":
                     collector.stop("cancelled");
-                    await i.update({ components: [this.buildFinalContainer("Poll cancelled.")] });
+                    await i.update({
+                        components: [this.buildFinalContainer("Poll cancelled.")],
+                    });
                     break;
             }
         });
@@ -381,6 +390,118 @@ async function getPollChannel(interaction: ChatInputCommandInteraction<"cached" 
     return interaction.channel ?? null;
 }
 
+type Poll = typeof polls.$inferSelect;
+
+function answerLetter(index: number): string {
+    return String.fromCodePoint(0x1f1e6 + index);
+}
+
+async function getVoteCounts(pollId: number): Promise<Map<number, number>> {
+    const rows = await db
+        .select({ answerIndex: pollVotes.answerIndex, votes: count() })
+        .from(pollVotes)
+        .where(eq(pollVotes.pollId, pollId))
+        .groupBy(pollVotes.answerIndex);
+    return new Map(rows.map((row) => [row.answerIndex, row.votes]));
+}
+
+function buildPollContainer(poll: Poll, counts: Map<number, number>): ContainerBuilder {
+    const answerLines = poll.answers
+        .map((answer, i) => `${answerLetter(i)} ${answer} (${counts.get(i) ?? 0})`)
+        .join("\n");
+
+    const voteSelect = new StringSelectMenuBuilder()
+        .setCustomId(`pollvote;${poll.id}`)
+        .setPlaceholder(poll.allowMultiselect ? "Select one or more answers" : "Select an answer")
+        .setMaxValues(poll.allowMultiselect ? poll.answers.length : 1)
+        .addOptions(
+            ...poll.answers.map((answer, i) => ({
+                label: answer,
+                value: i.toString(),
+                emoji: answerLetter(i),
+            })),
+            { label: "Remove my vote", value: "clear", emoji: "🗑️" },
+        );
+
+    return new ContainerBuilder()
+        .setAccentColor(DEFAULT_EMBED_COLOR)
+        .addTextDisplayComponents((text) =>
+            text.setContent(
+                `# Poll #${poll.id}\n${poll.question}\n\n${answerLines}\n\n-# Requested by <@${poll.createdBy}>`,
+            ),
+        )
+        .addActionRowComponents(
+            new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(voteSelect),
+        );
+}
+
+async function postUntimedPoll(
+    interaction: ChatInputCommandInteraction<"cached" | "raw">,
+    channel: SendableChannels,
+    draft: PollDraft,
+): Promise<string> {
+    const [poll] = await db
+        .insert(polls)
+        .values({
+            guildId: interaction.guildId,
+            channelId: channel.id,
+            question: draft.question,
+            answers: draft.answers,
+            allowMultiselect: draft.allowMultiselect,
+            createdBy: interaction.user.id,
+        })
+        .returning();
+    if (!poll) throw new Error("Couldn't save the poll.");
+
+    try {
+        const message = await channel.send({
+            components: [buildPollContainer(poll, new Map())],
+            flags: MessageFlags.IsComponentsV2,
+            allowedMentions: { parse: [] },
+        });
+        await db.update(polls).set({ messageId: message.id }).where(eq(polls.id, poll.id));
+        return message.url;
+    } catch {
+        await db.delete(polls).where(eq(polls.id, poll.id));
+        throw new Error(
+            "Couldn't post the poll! Possibly missing Send Messages permission in that channel.",
+        );
+    }
+}
+
+export async function handlePollVote(interaction: StringSelectMenuInteraction) {
+    const pollId = Number(interaction.customId.split(";")[1]);
+    const [poll] = await db.select().from(polls).where(eq(polls.id, pollId));
+    if (!poll) {
+        return interaction.reply({
+            content: "This poll no longer exists",
+            flags: MessageFlags.Ephemeral,
+        });
+    }
+
+    const userId = interaction.user.id;
+    const choices = interaction.values.includes("clear") ? [] : interaction.values.map(Number);
+
+    await db.transaction(async (tx) => {
+        await tx
+            .delete(pollVotes)
+            .where(and(eq(pollVotes.pollId, pollId), eq(pollVotes.userId, userId)));
+        if (choices.length > 0) {
+            await tx.insert(pollVotes).values(
+                choices.map((answerIndex) => ({
+                    pollId,
+                    userId,
+                    answerIndex,
+                })),
+            );
+        }
+    });
+
+    await interaction.update({
+        components: [buildPollContainer(poll, await getVoteCounts(pollId))],
+    });
+}
+
 async function createPoll(interaction: ChatInputCommandInteraction<"cached" | "raw">) {
     // The editor handles question, answers and multiselect.
     // This callback runs when the user presses "Post poll".
@@ -392,21 +513,7 @@ async function createPoll(interaction: ChatInputCommandInteraction<"cached" | "r
             );
         }
 
-        try {
-            const message = await channel.send({
-                poll: {
-                    question: { text: draft.question },
-                    answers: draft.answers.map((text) => ({ text })),
-                    duration: POLL_DURATION_HOURS,
-                    allowMultiselect: draft.allowMultiselect,
-                },
-            });
-            return message.url;
-        } catch {
-            throw new Error(
-                "Couldn't post the poll. Missing the Send Polls permission in that channel?",
-            );
-        }
+        return postUntimedPoll(interaction, channel, draft);
     });
 
     await editor.start();
@@ -427,15 +534,28 @@ async function deletePoll(interaction: ChatInputCommandInteraction<"cached" | "r
             ? await channel.messages.fetch(messageId).catch(() => null)
             : null;
 
-    if (!message?.poll || message.author.id !== interaction.client.user.id) {
+    const [untimedPoll] =
+        message && !message.poll
+            ? await db.select().from(polls).where(eq(polls.messageId, message.id))
+            : [];
+
+    if (
+        !message ||
+        message.author.id !== interaction.client.user.id ||
+        (!message.poll && !untimedPoll)
+    ) {
         return interaction.reply({
-            content: "I couldn't find a poll of mine with that message ID in the poll channel.",
+            content: "Invalid message ID",
             flags: MessageFlags.Ephemeral,
         });
     }
 
     await message.delete();
-    return interaction.reply({ content: "Poll deleted.", flags: MessageFlags.Ephemeral });
+    if (untimedPoll) await db.delete(polls).where(eq(polls.id, untimedPoll.id));
+    return interaction.reply({
+        content: "Poll deleted",
+        flags: MessageFlags.Ephemeral,
+    });
 }
 
 async function setPollChannel(interaction: ChatInputCommandInteraction<"cached" | "raw">) {
