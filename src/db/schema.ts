@@ -55,7 +55,7 @@ export const userCooldowns = pgTable("user_cooldowns", {
 /**
  * Poll settings store which channel /poll create sends polls to, one channel per server
  */
-export const pollSettings = pgTable("pollSettings", {
+export const pollSettings = pgTable("poll_settings", {
     guildId: bigint("guild_id", { mode: "string" }).primaryKey(),
     channelId: bigint("channel_id", { mode: "string" }).notNull(),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
