@@ -411,6 +411,19 @@
             "table": "redirection_instances"
         },
         {
+            "type": "bigint",
+            "typeSchema": null,
+            "notNull": false,
+            "dimensions": 0,
+            "default": null,
+            "generated": null,
+            "identity": null,
+            "name": "logging_channel_id",
+            "entityType": "columns",
+            "schema": "public",
+            "table": "redirection_instances"
+        },
+        {
             "type": "timestamp",
             "typeSchema": null,
             "notNull": true,
