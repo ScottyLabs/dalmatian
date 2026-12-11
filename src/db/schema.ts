@@ -81,6 +81,7 @@ export const polls = pgTable("polls", {
     question: text("question").notNull(),
     answers: text("answers").array().notNull(),
     allowMultiselect: boolean("allow_multiselect").notNull().default(false),
+    anonymous: boolean("anonymous").notNull().default(false),
     createdBy: bigint("created_by", { mode: "string" }).notNull(),
     createdAt: timestamp("created_at").defaultNow().notNull(),
 });

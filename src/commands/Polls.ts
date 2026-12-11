@@ -9,7 +9,10 @@ import {
     type Message,
     MessageFlags,
     ModalBuilder,
+    type MessageReaction,
     type ModalSubmitInteraction,
+    type PartialMessageReaction,
+    type PartialUser,
     PermissionFlagsBits,
     type SendableChannels,
     SeparatorBuilder,
@@ -18,6 +21,7 @@ import {
     type StringSelectMenuInteraction,
     TextInputBuilder,
     TextInputStyle,
+    type User,
 } from "discord.js";
 import { DEFAULT_EMBED_COLOR } from "../constants.ts";
 import type { SlashCommand } from "../types.d.ts";
@@ -92,6 +96,7 @@ interface PollDraft {
     question: string;
     answers: string[];
     allowMultiselect: boolean;
+    anonymous: boolean;
 }
 
 type PostPoll = (draft: PollDraft) => Promise<string>;
@@ -106,6 +111,7 @@ class pollEditor {
         question: "",
         answers: [],
         allowMultiselect: false,
+        anonymous: false,
     };
     // Shown at the bottom of the editor after a failed post, cleared on the next change
     private errorText: string | null = null;
@@ -135,7 +141,7 @@ class pollEditor {
     }
 
     private buildContainer(): ContainerBuilder {
-        const { question, answers, allowMultiselect } = this.draft;
+        const { question, answers, allowMultiselect, anonymous } = this.draft;
 
         const container = new ContainerBuilder()
             .setAccentColor(DEFAULT_EMBED_COLOR)
@@ -203,6 +209,22 @@ class pollEditor {
                         .setCustomId(this.id("multiselect"))
                         .setLabel(allowMultiselect ? "On" : "Off")
                         .setStyle(allowMultiselect ? ButtonStyle.Success : ButtonStyle.Secondary),
+                ),
+        );
+        container.addSeparatorComponents(new SeparatorBuilder());
+
+        container.addSectionComponents((section) =>
+            section
+                .addTextDisplayComponents((text) =>
+                    text.setContent(
+                        `**Anonymous**\n${anonymous ? "Votes are hidden" : "Anyone can see who voted"}`,
+                    ),
+                )
+                .setButtonAccessory(
+                    new ButtonBuilder()
+                        .setCustomId(this.id("anonymous"))
+                        .setLabel(anonymous ? "Yes" : "No")
+                        .setStyle(anonymous ? ButtonStyle.Success : ButtonStyle.Secondary),
                 ),
         );
         container.addSeparatorComponents(new SeparatorBuilder());
@@ -279,6 +301,12 @@ class pollEditor {
                     await i.update({ components: [this.buildContainer()] });
                     break;
 
+                case "anonymous":
+                    this.errorText = null;
+                    this.draft.anonymous = !this.draft.anonymous;
+                    await i.update({ components: [this.buildContainer()] });
+                    break;
+
                 case "post":
                     await i.deferUpdate();
                     try {
@@ -299,7 +327,7 @@ class pollEditor {
                 case "cancel":
                     collector.stop("cancelled");
                     await i.update({
-                        components: [this.buildFinalContainer("Poll cancelled.")],
+                        components: [this.buildFinalContainer("Poll cancelled")],
                     });
                     break;
             }
@@ -412,7 +440,11 @@ function buildPollContainer(poll: Poll, counts: Map<number, number>): ContainerB
 
     const voteSelect = new StringSelectMenuBuilder()
         .setCustomId(`pollvote;${poll.id}`)
-        .setPlaceholder(poll.allowMultiselect ? "Select one or more answers" : "Select an answer")
+        .setPlaceholder(
+            poll.allowMultiselect
+                ? "Select one or more answers (anonymous)"
+                : "Select an answer (anonymous)",
+        )
         .setMaxValues(poll.allowMultiselect ? poll.answers.length : 1)
         .addOptions(
             ...poll.answers.map((answer, i) => ({
@@ -423,16 +455,59 @@ function buildPollContainer(poll: Poll, counts: Map<number, number>): ContainerB
             { label: "Remove my vote", value: "clear", emoji: "🗑️" },
         );
 
-    return new ContainerBuilder()
+    const container = new ContainerBuilder()
         .setAccentColor(DEFAULT_EMBED_COLOR)
         .addTextDisplayComponents((text) =>
             text.setContent(
                 `# Poll #${poll.id}\n${poll.question}\n\n${answerLines}\n\n-# Requested by <@${poll.createdBy}>`,
             ),
-        )
-        .addActionRowComponents(
+        );
+    if (poll.anonymous) {
+        container.addActionRowComponents(
             new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(voteSelect),
         );
+    }
+    return container;
+}
+
+function getReactionCounts(poll: Poll, message: Message): Map<number, number> {
+    return new Map(
+        poll.answers.map((_, i) => {
+            const reaction = message.reactions.cache.find((r) => r.emoji.name === answerLetter(i));
+            return [i, reaction ? reaction.count - (reaction.me ? 1 : 0) : 0];
+        }),
+    );
+}
+
+export async function handlePollReaction(
+    reaction: MessageReaction | PartialMessageReaction,
+    user: User | PartialUser,
+    added: boolean,
+): Promise<boolean> {
+    const [poll] = await db
+        .select()
+        .from(polls)
+        .where(and(eq(polls.messageId, reaction.message.id), eq(polls.anonymous, false)));
+    if (!poll) return false;
+
+    const message = reaction.message.partial ? await reaction.message.fetch() : reaction.message;
+    const isAnswer = poll.answers.some((_, i) => answerLetter(i) === reaction.emoji.name);
+    if (!isAnswer) return true;
+
+    if (added && !poll.allowMultiselect) {
+        for (const other of message.reactions.cache.values()) {
+            if (other.emoji.name === reaction.emoji.name || other.count <= 1) continue;
+            const voters = other.users.cache.has(user.id)
+                ? other.users.cache
+                : await other.users.fetch();
+            if (voters.has(user.id)) await other.users.remove(user.id);
+        }
+    }
+
+    await message.edit({
+        components: [buildPollContainer(poll, getReactionCounts(poll, message))],
+    });
+    return true;
 }
 
 async function postUntimedPoll(
@@ -448,23 +523,31 @@ async function postUntimedPoll(
             question: draft.question,
             answers: draft.answers,
             allowMultiselect: draft.allowMultiselect,
+            anonymous: draft.anonymous,
             createdBy: interaction.user.id,
         })
         .returning();
     if (!poll) throw new Error("Couldn't save the poll.");
 
+    let message: Message | undefined;
     try {
-        const message = await channel.send({
+        message = await channel.send({
             components: [buildPollContainer(poll, new Map())],
             flags: MessageFlags.IsComponentsV2,
             allowedMentions: { parse: [] },
         });
         await db.update(polls).set({ messageId: message.id }).where(eq(polls.id, poll.id));
+        if (!poll.anonymous) {
+            for (let i = 0; i < poll.answers.length; i++) {
+                await message.react(answerLetter(i));
+            }
+        }
         return message.url;
     } catch {
+        await message?.delete().catch(() => {});
         await db.delete(polls).where(eq(polls.id, poll.id));
         throw new Error(
-            "Couldn't post the poll! Possibly missing Send Messages permission in that channel.",
+            "Couldn't post the poll! Possibly missing Send Messages or Add Reactions permission in that channel.",
         );
     }
 }

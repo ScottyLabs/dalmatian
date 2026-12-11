@@ -1,4 +1,5 @@
 import { EmbedBuilder, Events, userMention } from "discord.js";
+import { handlePollReaction } from "../commands/Polls.ts";
 import type { Event } from "../types.d.ts";
 import { checkReactionRedirect, recordUserPing } from "../utils/reactionRedirect.ts";
 import { logger, nodeError } from "../utils/log.ts";
@@ -10,6 +11,8 @@ const event: Event<Events.MessageReactionAdd> = {
         try {
             // Ignore bot reactions
             if (user.bot) return;
+
+            if (await handlePollReaction(reaction, user, true)) return;
 
             // Check if this reaction should trigger a redirect
             if (reaction.partial) {

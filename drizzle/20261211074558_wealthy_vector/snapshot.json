@@ -1,7 +1,7 @@
 {
     "version": "8",
     "dialect": "postgres",
-    "id": "0f065f1b-d47e-43dd-8db8-6ec34aa2058c",
+    "id": "e05b2195-20f0-421d-a5f2-3af4efae12cd",
     "prevIds": ["7d1c34c4-1849-4f99-b1b2-8ec4b67c7e68"],
     "ddl": [
         {
@@ -315,6 +315,19 @@
             "generated": null,
             "identity": null,
             "name": "allow_multiselect",
+            "entityType": "columns",
+            "schema": "public",
+            "table": "polls"
+        },
+        {
+            "type": "boolean",
+            "typeSchema": null,
+            "notNull": true,
+            "dimensions": 0,
+            "default": "false",
+            "generated": null,
+            "identity": null,
+            "name": "anonymous",
             "entityType": "columns",
             "schema": "public",
             "table": "polls"

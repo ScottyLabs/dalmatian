@@ -13,6 +13,7 @@ CREATE TABLE "polls" (
 	"question" text NOT NULL,
 	"answers" text[] NOT NULL,
 	"allow_multiselect" boolean DEFAULT false NOT NULL,
+	"anonymous" boolean DEFAULT false NOT NULL,
 	"created_by" bigint NOT NULL,
 	"created_at" timestamp DEFAULT now() NOT NULL
 );
