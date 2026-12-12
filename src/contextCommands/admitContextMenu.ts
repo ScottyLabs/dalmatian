@@ -38,18 +38,13 @@ const command: UserContextCommand = {
         }
 
         try {
-            const oldRole = guild.roles.cache.find((r) => r.name === "Unverified");
             const newRole = guild.roles.cache.find((r) => r.name === "Admitted");
 
-            if (!oldRole || !newRole) {
+            if (!newRole) {
                 await interaction.editReply({
                     content: "Could not find one of the roles in the server.",
                 });
                 return;
-            }
-
-            if (member.roles.cache.has(oldRole.id)) {
-                await member.roles.remove(oldRole.id);
             }
 
             if (!member.roles.cache.has(newRole.id)) {
