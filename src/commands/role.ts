@@ -116,6 +116,7 @@ const command: SlashCommand = {
         }
 
         const roleString = interaction.options.getString("role_string", true);
+        const embedTitle = roleString.length > 254 ? roleString.slice(0, 251) + "..." : roleString;
 
         const singleRole = interaction.guild.roles.cache.find((r) => r.name === roleString);
 
@@ -175,7 +176,7 @@ const command: SlashCommand = {
                             .join("\n");
 
                     const embed = new EmbedBuilder()
-                        .setTitle(roleString.slice(0, 251) + "...")
+                        .setTitle(embedTitle)
                         .setDescription(description);
 
                     if (roleColor) embed.setColor(roleColor);
@@ -186,7 +187,7 @@ const command: SlashCommand = {
 
             if (embeds.length === 0) {
                 const embed = new EmbedBuilder()
-                    .setTitle(roleString.slice(0, 251) + "...")
+                    .setTitle(embedTitle)
                     .setDescription(`No members found.`);
 
                 if (roleColor) embed.setColor(roleColor);
@@ -198,7 +199,7 @@ const command: SlashCommand = {
         }
         if (interaction.options.getSubcommand() === "count") {
             const embed = new EmbedBuilder()
-                .setTitle(roleString.slice(0, 251) + "...")
+                .setTitle(embedTitle)
                 .setDescription(`${members.length} members`);
 
             if (roleColor) embed.setColor(roleColor);
