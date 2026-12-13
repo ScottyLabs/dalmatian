@@ -110,6 +110,7 @@ export async function checkReactionRedirect(
     if (recentPing) {
         return {
             shouldRedirect: false,
+            removeReaction: true,
             reason: "Author was pinged recently (cooldown)",
         };
     }

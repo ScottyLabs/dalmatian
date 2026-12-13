@@ -22,7 +22,11 @@ const event: Event<Events.MessageReactionAdd> = {
             const result = await checkReactionRedirect(reaction);
 
             if (result.removeReaction) {
-                await reaction.users.remove(user.id);
+                await reaction.users.remove(user.id).catch((error) => {
+                    logger.warn("Couldn't remove redirect reaction: {error}", {
+                        error: nodeError(error),
+                    });
+                });
             }
 
             if (!result.shouldRedirect || !result.redirectionInstance) {
