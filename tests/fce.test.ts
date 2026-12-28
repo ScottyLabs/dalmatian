@@ -34,8 +34,8 @@ const baseSummary: FCERecordSummary = {
 
 const baseCsvRecord: Record<string, string> = {
     Dept: "CMU",
-    Num: "98008",
-    Sem: "Fall",
+    "Course ID": "98008",
+    Semester: "Fall",
     Year: "2026",
     "Hrs Per Week": "0",
     "Overall teaching rate": "0",
@@ -131,7 +131,7 @@ describe("summarizeFCERecords", () => {
             [
                 make(baseCsvRecord, {
                     Year: "2020",
-                    Sem: "Fall",
+                    Semester: "Fall",
                     "Overall teaching rate": "1",
                     "Overall course rate": "1",
                     "Hrs Per Week": "5",
@@ -139,7 +139,7 @@ describe("summarizeFCERecords", () => {
                 }),
                 make(baseCsvRecord, {
                     Year: "2021",
-                    Sem: "Fall",
+                    Semester: "Fall",
                     "Overall teaching rate": "2",
                     "Overall course rate": "2",
                     "Hrs Per Week": "6",
@@ -147,7 +147,7 @@ describe("summarizeFCERecords", () => {
                 }),
                 make(baseCsvRecord, {
                     Year: "2023",
-                    Sem: "Spring",
+                    Semester: "Spring",
                     "Overall teaching rate": "4",
                     "Overall course rate": "3",
                     "Hrs Per Week": "10",
@@ -155,7 +155,7 @@ describe("summarizeFCERecords", () => {
                 }),
                 make(baseCsvRecord, {
                     Year: "2026",
-                    Sem: "Fall",
+                    Semester: "Fall",
                     "Overall teaching rate": "5",
                     "Overall course rate": "4",
                     "Hrs Per Week": "20",

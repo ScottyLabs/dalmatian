@@ -122,8 +122,8 @@ export function buildFCEData(
 
     for (const record of records) {
         const dept = record["Dept"];
-        const num = record["Num"];
-        const semester = record["Sem"];
+        const num = record["Course ID"];
+        const semester = record["Semester"];
         const year = parseInt(record["Year"] ?? "0", 10);
         if (!dept || !num) continue;
 
